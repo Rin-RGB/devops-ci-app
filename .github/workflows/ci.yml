@@ -143,3 +143,30 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
             docker push "${IMAGE_NAME}:${VERSION}"
           fi
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, devops-vm]
+
+    permissions:
+      contents: read
+
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+
+    env:
+      VM_HOST: 192.168.56.101
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Deploy with Ansible
+        working-directory: ansible
+        run: ansible-playbook site.yml -e "app_tag=$GITHUB_SHA"
+
+      - name: Check through Nginx
+        run: curl --noproxy '*' --fail --max-time 10 "http://$VM_HOST/health"
